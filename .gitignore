@@ -1,0 +1,26 @@
+# Packaged skill
+*.zip
+*.skill
+
+# Audit output: reports can describe live vulnerabilities, never commit them here
+/reports/
+/audit-report*.md
+*.repro.*
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local Claude settings
+.claude/
+
+# System and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
