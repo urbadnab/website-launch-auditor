@@ -4,7 +4,7 @@ Broken access control is number one in the OWASP Top 10:2025, and scanners rarel
 
 Maps to **A01 Broken Access Control**, **A07 Authentication Failures**; ASVS 5.0 **V6** to **V10**, chiefly **8.2.1**, **8.2.2**, **8.2.3**, **8.3.1**, **8.4.1**.
 
-**Contents:** [Access matrix](#1-build-the-access-matrix) · [IDOR, BFLA, BOPLA](#2-the-three-missing-checks) · [Defacement](#3-defacement-who-can-change-what-visitors-see) · [Framework traps](#4-framework-traps) · [Login method](#5-passkeys-keys-or-passwords) · [Auth checks](#6-authentication-checks) · [Sessions and tokens](#7-sessions-and-tokens) · [Prove it](#prove-it-locally) · [Do not report](#do-not-report)
+**Contents:** [Access matrix](#1-build-the-access-matrix) · [IDOR, BFLA, BOPLA](#2-the-three-missing-checks) · [Defacement](#3-defacement-who-can-change-what-visitors-see) · [Framework traps](#4-framework-traps) · [Login method](#5-passkeys-keys-or-passwords) · [Auth checks](#6-authentication-checks) · [Sessions and tokens](#7-sessions-and-tokens) · [Login monitoring](#8-login-monitoring) · [Prove it](#prove-it-locally) · [Do not report](#do-not-report)
 
 ## 1. Build the access matrix
 
@@ -41,7 +41,7 @@ Check update and delete as well as read. A random UUID makes guessing hard but i
 
 **BFLA: someone else's function.** An ordinary user calls an admin action directly. Check that role is verified, not just login, and that `PUT`, `PATCH` and `DELETE` carry the same guard as `GET`.
 
-**BOPLA / mass assignment: someone else's field.** The request body goes straight into the write, so the caller sets `role`, `price`, `verified` or `tenantId`.
+**BOPLA / mass assignment: someone else's field.** The request body goes straight into the write, so the caller sets `role`, `price`, `verified`, `tenantId`, or `id` and `email`, which turns one account into another.
 
 ```text
 data:\s*(body|req\.body|await req(uest)?\.json\(\)|input)\b
@@ -52,7 +52,7 @@ fields\s*=\s*["']__all__["']|\$guarded\s*=\s*\[\]|permit!
 
 Fix with an allowlist schema. Check the response side too: returning a whole user row leaks password hashes and internal notes (ASVS 15.3.1).
 
-**Business logic.** Prices, discounts, quantities and totals are computed on the server. Negative quantities are refused. Multi-step flows cannot be entered at the last step.
+**Business logic.** Multi-step flows cannot be entered at the last step (ASVS 2.3.1). For prices, discounts and quantities, see *Payments and webhooks* in `04`.
 
 ## 3. Defacement: who can change what visitors see?
 
@@ -112,7 +112,7 @@ Recommend the strongest option the audience will really use. Do not report passw
 - At least 15 characters when the password is the only factor, 8 when MFA is also required. Allow long ones and allow pasting.
 - Check against a list of breached or common passwords.
 - No forced symbols and no scheduled changes. NIST prohibits both.
-- Hash with Argon2id (at least 19 MiB, 2 iterations, 1 lane). scrypt is the alternative. bcrypt, cost 10 or more, is for legacy systems and ignores everything past 72 bytes.
+- Hash with Argon2id (at least 19 MiB, 2 iterations, 1 lane). scrypt is the alternative (N=2^17, r=8, p=1). These hashes are slow on purpose, so check the rate limit *before* hashing. bcrypt, cost 10 or more, is for legacy systems and ignores everything past 72 bytes.
 - MD5, SHA-1 or plain SHA-256 for passwords is **High**.
 
 ## 6. Authentication checks
@@ -121,20 +121,23 @@ Recommend the strongest option the audience will really use. Do not report passw
 |---|---|
 | Default or hardcoded accounts, passwords or session tokens | None in code, seeds or docs (ASVS 6.3.2). One that works in production is Critical, even if it must be guessed |
 | Session lookup | `sessions[token]` on a plain object accepts `constructor` and `__proto__` as valid keys. Use a `Map` or a database |
+| Signup | The address is confirmed before the account can act in its name: join a company by domain, see earlier orders, link to a social login. Public signup is off if only staff need accounts |
 | Login | Rate limited per account and IP; same message for wrong email and wrong password |
+| Signup and reset messages | The same answer, in about the same time, whether or not the address has an account (ASVS 6.3.8) |
 | Reset and magic links | Random token of 128 bits or more, stored hashed, single use, expires within an hour, other sessions end after reset, MFA is not skipped |
 | Reset link host | Built from configuration, not from the `Host` header, or an attacker can make you email their link |
 | Codes | Short codes have an attempt limit and expire in minutes |
 | OAuth | Exact redirect URI match, `state` checked, PKCE used |
 | Account linking | Automatic linking by email only when the provider says the email is verified |
-| Email change | Confirmed at the new address, notice sent to the old one, recent login required |
+| Email or password change | Current password or a recent login required. A new address is confirmed first, and the old one gets a notice (ASVS 6.3.7) |
 
-User enumeration alone is Low on most sites. Raise it where membership is sensitive, such as health, dating or politics.
+**Levels.** A reset token that can be guessed is Critical. A reset link built from the attacker's `Host` header is High, because the victim still has to click. A token that is random but reusable or long-lived is Medium. Session fixation is Medium. A weak password rule is Low. An unverified signup is High when it opens someone else's data, otherwise Low. User enumeration alone is Low on most sites. Raise it where membership is sensitive, such as health, dating or politics.
 
 ## 7. Sessions and tokens
 
 - Session cookies: `HttpOnly`, `Secure`, `SameSite=Lax` or stricter, ideally the `__Host-` prefix.
-- A new session ID is issued at login. Logout ends the session on the server.
+- A new session ID is issued at login, and the old one stops working. Otherwise an attacker who planted an ID before login shares the session (session fixation, ASVS 7.2.4).
+- Logout ends the session on the server.
 - JWTs: signature verified (`verify`, not `decode`), algorithm fixed by the server, `exp`, `aud` and `iss` checked, secret long and random.
 - Role changes and bans take effect soon, not when a 30-day token expires.
 
@@ -145,6 +148,19 @@ localStorage\.setItem\(\s*["'][^"']*(token|jwt|session)
 ```
 
 `jwtDecode` in the browser to show a name is fine. The same call on the server to decide access is Critical. A token in `localStorage` is not a finding alone: it raises the severity of any XSS you confirm.
+
+## 8. Login monitoring
+
+Without a record of failed logins, nobody notices an attack until customers complain. Check the auth provider first: hosted services usually keep these logs, and then the only question is who reads them.
+
+| Log | Never log |
+|---|---|
+| Event, time, account ID, IP address, browser, result and reason (ASVS 16.3.1) | Passwords, one-time codes, session or reset tokens, reset links |
+| Login, failed login, reset, email or password change, MFA change, role change | The raw text of a failed login field. People type passwords into the email box |
+
+**Alert someone** when a pattern appears. Starting points: 10 failures on one account in 15 minutes; failures on many accounts from one address; a success right after many failures; an admin login from a new device or country; a new admin or a disabled MFA. Limit the alerts themselves, or an attacker can flood the inbox. Tell the account holder about a login from a new device.
+
+In a hardening pass, add one function that every login path calls, writes the event and triggers the alert. Leave the destination (email, chat, monitoring service) as a named setting for the owner to choose. Missing logs or alerts are Low; Medium when the site holds payments, health data or an admin panel that can change public pages.
 
 ## Prove it locally
 
@@ -173,7 +189,7 @@ console.log(leaks(other) || leaks(anon) ? 'FAIL: record readable by someone else
 process.exit(leaks(other) || leaks(anon) ? 1 : 0);
 ```
 
-For a write, test on a record you created and compare it before and after. Never prove a delete on data you cannot restore.
+For every attack in one run, including admin routes and tampered fields, see `07`. For a write, test on a record you created and compare it before and after. Never prove a delete on data you cannot restore.
 
 ## Do not report
 

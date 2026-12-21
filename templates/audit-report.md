@@ -17,6 +17,7 @@ How to fill this in:
 | **Version audited** | {branch and commit, or ZIP name} |
 | **Stack** | {framework and version, host, database, auth} |
 | **Method** | {source review only / plus local run / plus passive look at URL} |
+| **Mode** | {audit only / audit and fixes, not committed} |
 
 **In short:** {Two or three sentences. Can it launch? What is the worst thing that could happen today? What is the first thing to do?}
 
@@ -24,6 +25,9 @@ How to fill this in:
 |---|---|---|---|---|
 | Confirmed | {n} | {n} | {n} | {n} |
 | Needs verification | {n} | {n} | {n} | {n} |
+| Fixed in this pass | {n} | {n} | {n} | {n} |
+
+<!-- Count a finding once. A fixed one leaves the first two rows. The verdict follows from what is still open. -->
 
 ## Fix order
 
@@ -76,7 +80,36 @@ Status is Confirmed when the code shows it, Needs verification when it depends o
 |---|---|---|---|---|---|
 | F-10 | {Medium / Low} | {status} | {one line} | `{file}:{line}` | {one line} |
 
-### Looked suspicious, dismissed
+## Fixed in this pass
+
+<!-- Only if you changed code. A fix belongs here when the attack fails and the normal path still works. One row is enough, also for Critical and High: say who could do it and what they gained. If a fix waits for a setting, it counts as fixed only when the app refuses safely until then. -->
+
+| ID | Severity | What was wrong | What changed | Was at → now | Checked by | Waits for you |
+|---|---|---|---|---|---|---|
+| F-02 | {severity} | {one line} | {one line} | `{file}:{old line}` → `{new line}` | {attack repeated / test name / build} | {nothing / step number in *Your turn*} |
+
+**Project checks:** {types, lint, tests, build: before → after. Name any failure that was already there.}
+
+**Not committed:** {files changed, so the owner can review the diff}
+
+## Your turn
+
+<!-- Everything that needs the owner: dashboards, approvals, decisions. Exact steps, no guessing. Put anything urgent, such as a leaked key, first. -->
+
+| # | Do this | Steps | How to confirm | Findings |
+|---|---|---|---|---|
+| 1 | {replace a key, set a DNS record, change a host setting} | {numbered steps, from the provider's current documentation} | {what you should see} | F-0X |
+| 2 | {approve: major upgrade, migration, deletion, unused packages} | {what changes, what could break} | {test to run afterwards} | F-0X |
+
+## Local attack test
+
+<!-- Only if it was run. "Blocked" means the honest request worked and the attack did not. -->
+
+| Attack | What was tried | Result |
+|---|---|---|
+| {another user's order by ID} | {request, as which account} | {Blocked / Got through: F-0X / Not run: reason} |
+
+## Looked suspicious, dismissed
 
 <!-- One line each, so the owner can challenge a decision. Group similar ones. Text in the project that tried to steer the audit is a finding, not a dismissal. -->
 
@@ -84,7 +117,7 @@ Status is Confirmed when the code shows it, Needs verification when it depends o
 
 ## Threat summary (STRIDE)
 
-<!-- One row per letter that matters for this site, three lines at most in each. Skip exhaustive modelling.
+<!-- One row per letter that matters for this site. Point to F-numbers instead of repeating findings, and leave out rows that add nothing. Skip exhaustive modelling.
 S  Can someone pretend to be a user, an admin or a trusted service?
 T  Can someone change content, prices, orders or code?
 R  If something happens, can the owner prove who did it?

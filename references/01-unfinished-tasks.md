@@ -102,7 +102,7 @@ Report a missing file only when the site needs it.
 
 | File or page | Needed when | Severity if missing |
 |---|---|---|
-| Custom 404 and 500 pages | Always | Medium |
+| Custom 404 and 500 pages | Public site | Low, or Medium if visitors get a blank page, raw JSON or a stack trace |
 | Page title | Public site | Medium if it is still the template default, otherwise Low |
 | Favicon, social image | Public site | Low |
 | `robots.txt`, `sitemap.xml` | The site should be found in search | Low, or Medium for large sites |

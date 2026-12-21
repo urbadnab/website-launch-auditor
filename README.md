@@ -2,10 +2,14 @@
 
 A skill for **Claude Code** and **Claude Desktop** that answers one question before you go live: *is this site ready, and what would an attacker do to it on day one?*
 
-You get a short report with a `GO`, `CONDITIONAL` or `NO-GO` verdict, findings ranked by severity, and a fix order you can work through from top to bottom.
+You get a short report with a `GO`, `CONDITIONAL` or `NO-GO` verdict, findings ranked by severity, and a fix order you can work through from top to bottom. If you ask for it, the skill also fixes the problems and tries to break into your app on `localhost` to check the fixes.
 
 ```text
 > Audit this site before launch
+```
+
+```text
+> We ship today. Audit and harden this app, then attack-test it locally
 ```
 
 ## What it checks
@@ -14,10 +18,11 @@ You get a short report with a `GO`, `CONDITIONAL` or `NO-GO` verdict, findings r
 |---|---|
 | **Unfinished work** | Forms that say "sent" but send nothing, dead buttons, placeholder text, test keys, missing legal pages |
 | **Spam and DoS** | Endpoints without working rate limits, CAPTCHAs never verified on the server, email relays, unlimited AI bills |
-| **Access and login** | Other users' data, missing admin checks, every route to defacement, passkeys versus passwords |
-| **Web security** | OWASP Top 10:2025, injection, XSS, CORS, CSRF, Supabase RLS and Firebase rules, webhooks |
+| **Access and login** | Other users' data, missing admin checks, every route to defacement, passkeys versus passwords, sessions, password reset, alerts for suspicious logins |
+| **Web security** | OWASP Top 10:2025, server-side validation, injection, XSS, uploads, CORS, CSRF, headers, Supabase RLS and Firebase rules |
+| **Payments** | Prices the buyer can change, coupons used twice, forged or repeated webhooks |
 | **Secrets** | Keys in code, in Git history and in the browser bundle, with a safe rotation order |
-| **Supply chain** | Reachable dependency CVEs, GitHub Actions, `.mcp.json` and AI agent configuration |
+| **Supply chain** | Reachable dependency CVEs, unused packages, GitHub Actions, `.mcp.json` and AI agent configuration |
 | **Experience** | Error states, WCAG 2.2 AA, Core Web Vitals, SEO, social previews |
 
 ## Why the reports stay short
@@ -31,6 +36,12 @@ Most automated audits bury two real problems under fifty theoretical ones. Here,
 If one gate depends on something the code cannot show, such as a setting in your hosting dashboard, the finding is marked *Needs verification* with the exact question to answer. Everything else is dismissed, with a one-line reason so you can disagree.
 
 For Critical and High findings the skill can write a small **local reproducer**: a script that proves the problem on `localhost` and later works as a regression test. It asks first.
+
+## When you ask it to fix things
+
+By default the skill only reads. If you ask for fixes or hardening, it works through one section at a time and runs your tests and build after each one. A finding counts as fixed only when the attack fails and the normal path still works.
+
+It asks for a separate yes before it deletes files, runs a migration that is destructive or not local, upgrades a major version, adds a package, commits, pushes or deploys. For anything outside the code, such as rotating a key or changing DNS, you get numbered steps.
 
 ## Install
 
@@ -92,6 +103,8 @@ Ask in your own words, or type `/website-launch-auditor` in Claude Code.
 | Secrets | "Check this repo and its Git history for leaked secrets" |
 | Proof | "Write a local reproducer for F-01" |
 | Fixes | "Fix everything marked *Before launch*, then re-check" |
+| Audit and fixes in one go | "Audit and harden this app before we ship today" |
+| A local attack test | "Try to break into the app on localhost and tell me what got through" |
 
 ### What works where
 
@@ -100,7 +113,8 @@ Ask in your own words, or type `/website-launch-auditor` in Claude Code.
 | Reads your project | Directly | From a ZIP you attach |
 | Git history check for secrets | Yes | Only if the ZIP contains `.git` |
 | Dependency advisories | Yes | Depends on network settings |
-| Local reproducers | Yes, against your dev server | Usually written for you to run |
+| Local reproducers and attack test | Yes, against your dev server | Usually written for you to run |
+| Fixes | In your working folder, not committed | As changed files or a patch |
 
 To attach a project in chat, send committed files only. This leaves out `node_modules` and your ignored `.env`:
 
@@ -119,7 +133,8 @@ website-launch-auditor/
 │   ├── 03-access-control-and-auth.md
 │   ├── 04-web-security-and-secrets.md
 │   ├── 05-supply-chain-cicd-mcp.md
-│   └── 06-ux-perf-seo.md
+│   ├── 06-ux-perf-seo.md
+│   └── 07-hardening-and-local-tests.md  # Only when you ask for fixes or an attack test
 ├── templates/
 │   └── audit-report.md                  # Report, STRIDE summary, fix order
 ├── README.md
@@ -134,8 +149,8 @@ website-launch-auditor/
 ## Responsible use
 
 - Audit only sites you own or have written permission to test.
-- The skill is read-only by default. It sends test requests only to `localhost`, or to a staging site you confirm is yours. It does not flood, brute-force or touch production.
-- It never prints, uses or validates secrets it finds. It reports the type and location.
+- The skill is read-only by default. It sends test requests only to `localhost`, or to a staging site you confirm is yours. It does not flood or touch production. To check a login limit it sends at most 20 wrong passwords, to a throwaway account on your own machine.
+- It never prints, uses or validates secrets it finds. It reports the type, the location and at most a masked form such as `sk_live_…a1b2`.
 - Reports describe real weaknesses. Keep them private until the problems are fixed, and do not commit them to a public repository.
 - If you find a problem in someone else's site, stop and report it privately, for example through their `security.txt`.
 

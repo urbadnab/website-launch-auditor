@@ -50,6 +50,7 @@ A CAPTCHA that fails open is a separate, confirmed bug. An edge rule does not ch
 |---|---|
 | `new Map()` or a module variable as the store, on serverless or several instances | Each instance counts separately and forgets on restart |
 | Key taken from the raw `X-Forwarded-For` header | The client writes that header. Use the address your trusted proxy sets |
+| The proxy passes no address | Behind a default nginx the app sees `127.0.0.1` for everyone, so one attacker locks out all visitors. Set the header in the proxy first, and trust it only from there |
 | Login limited by IP only | Stuffing uses thousands of addresses. Limit per account *and* per IP |
 | Limit checked after the email, query or AI call | The cost is already paid |
 | `catch { return next() }` around the limiter | Redis goes down and the limit disappears. Decide on purpose whether each route fails open or closed |
@@ -162,11 +163,14 @@ net.Socket.prototype.connect = function (...args) {
 };
 ```
 
-For `next start` and other wrappers, set `NODE_OPTIONS="--import=/full/path/local-only.mjs"`. A remote database is blocked too, so use a local one. For other languages, use the provider's test mode or dummy keys, and say which you used.
+For `next start` and other wrappers, set `NODE_OPTIONS="--import=/full/path/local-only.mjs"`. A remote database is blocked too, so use a local one. To read reset links and confirmation mails, point the mail setting at a local catcher such as Mailpit; `localhost` stays open. For other languages, use the provider's test mode or dummy keys, and say which you used.
 
 ```js
 // Proves: the endpoint accepts repeated submissions with no limit.
 // Run: node rate-limit.repro.mjs http://localhost:3000/api/contact
+// Login: EXPECT=401 BODY='{"email":"a@example.com","password":"wrong-#"}' node rate-limit.repro.mjs <url>
+// EXPECT is the status of one normal wrong attempt. # becomes the request number.
+const { EXPECT, BODY = '{"name":"audit","email":"audit@example.com","message":"probe #"}' } = process.env;
 const url = new URL(process.argv[2]);
 if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
   throw new Error('Refusing to run: localhost only');
@@ -176,16 +180,18 @@ for (let i = 0; i < 20; i++) {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'audit', email: 'audit@example.com', message: `probe ${i}` }),
+    body: BODY.replaceAll('#', i),
+    redirect: 'manual',
   });
   codes.push(res.status);
 }
 console.log(codes.join(' '));
-const accepted = codes.filter((c) => c >= 200 && c < 300).length;
+const processed = (c) => (EXPECT ? c === Number(EXPECT) : c >= 200 && c < 300);
+const accepted = codes.filter(processed).length;
 if (codes.includes(429)) {
-  console.log(`PASS: limited after ${accepted} accepted requests`);
+  console.log(`PASS: limited after ${accepted} processed requests`);
 } else if (accepted === codes.length) {
-  console.log('FAIL: 20 of 20 accepted, no limit');
+  console.log('FAIL: 20 of 20 processed, no limit');
   process.exitCode = 1;
 } else {
   console.log('INCONCLUSIVE: fix the URL, payload or login, then run again');
@@ -193,7 +199,7 @@ if (codes.includes(429)) {
 }
 ```
 
-Adapt the body to the endpoint's real fields. `INCONCLUSIVE` proves nothing either way, so fix the request before you report. The script becomes a regression test once the limit is in.
+Adapt the body to the endpoint's real fields. For login and reset, use a throwaway local account. `INCONCLUSIVE` proves nothing either way, so fix the request before you report. The script becomes a regression test once the limit is in.
 
 ## Do not report
 
